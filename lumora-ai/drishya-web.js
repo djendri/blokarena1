@@ -181,26 +181,43 @@ export class DrishyaWeb {
     return { webgpu: this.webgpu, totalBytes: this.totalBytes };
   }
 
-  async load(onProgress) {
+  // LUMORA adaptation: initialise one graph at a time to reduce peak memory.
+  async load(onProgress, onPhase) {
     if (!this.files) await this.plan();
     const t0 = performance.now();
-    const done = new Array(this.files.length).fill(0), tot = this.files.map((f) => f.bytes);
-    let fromCache = true;
-    const bufs = await Promise.all(this.files.map((f, i) => fetchCached(this.base + f.name, (g, t, cached) => {
-      done[i] = g; tot[i] = t; fromCache = fromCache && cached;
-      onProgress?.(done.reduce((a, b) => a + b, 0), tot.reduce((a, b) => a + b, 0));
-    })));
-    this.stats.downloadMs = performance.now() - t0; this.stats.fromCache = fromCache;
-    this.stats.bytes = bufs.reduce((s, b) => s + b.byteLength, 0);
+    const done = new Array(this.files.length).fill(0), tot = this.files.map(f => f.bytes);
+    let fromCache = true, sessionMs = 0;
+    this.stats.bytes = 0;
     tjsEnv.allowLocalModels = false;
+    onPhase?.("tokenizer");
     this.tok = await AutoTokenizer.from_pretrained(TOKENIZER.repo, { revision: TOKENIZER.revision });
     const gpu = this.webgpu ? ["webgpu", "wasm"] : ["wasm"];
-    const opts = (eps) => ({ executionProviders: eps, graphOptimizationLevel: "all" });
-    const t1 = performance.now();
-    this.text = await ort.InferenceSession.create(bufs[0], opts(["wasm"]));
-    this.dit = await ort.InferenceSession.create(bufs[1], opts(gpu));
-    this.dec = await ort.InferenceSession.create(bufs[2], opts(gpu));
-    this.stats.sessionMs = performance.now() - t1;
+    const opts = eps => ({ executionProviders: eps, graphOptimizationLevel: "all" });
+    const names = ["text", "dit", "dec"];
+    try {
+      for (let i = 0; i < this.files.length; i++) {
+        const f = this.files[i];
+        onPhase?.("read", i);
+        let buf = await fetchCached(this.base + f.name, (g, t, cached) => {
+          done[i] = g; tot[i] = t;
+          if (!cached) fromCache = false;
+          onProgress?.(done.reduce((a,b)=>a+b,0), tot.reduce((a,b)=>a+b,0), !!cached, i);
+        });
+        this.stats.bytes += buf.byteLength;
+        onPhase?.("prepare", i);
+        await new Promise(resolve => setTimeout(resolve, 50));
+        const t = performance.now();
+        this[names[i]] = await ort.InferenceSession.create(buf, opts(i === 0 ? ["wasm"] : gpu));
+        sessionMs += performance.now() - t;
+        buf = null;
+      }
+    } catch (e) {
+      for (const n of names) { try { await this[n]?.release(); } catch {} this[n] = null; }
+      throw e;
+    }
+    this.stats.downloadMs = performance.now() - t0 - sessionMs;
+    this.stats.fromCache = fromCache;
+    this.stats.sessionMs = sessionMs;
     this.stats.backend = this.webgpu ? "WebGPU" : "WebAssembly";
     this.null = null;
     return this.stats;

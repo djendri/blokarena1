@@ -8,15 +8,19 @@ async function probe(){
 }
 $('agree').onchange=()=>{$('load').disabled=!hasGPU||!$('agree').checked||!!engine};
 probe();
+try{const last=localStorage.getItem('lumoraLastPhase');if(last)$('loadStatus').textContent='Ngarkimi i mëparshëm nuk përfundoi: '+last+' Provo përsëri vetëm nëse dëshiron.'}catch{}
 $('load').onclick=async()=>{
  if(!hasGPU||!$('agree').checked)return;
  $('load').disabled=true;$('agree').disabled=true;$('loadProgress').hidden=false;
  try{
- $('loadStatus').textContent='Po ngarkohen bibliotekat…';api=await import('./drishya-web.js');
+ $('loadStatus').textContent='Po ngarkohen bibliotekat…';api=await import('./drishya-web.js?v=02');
  const d=new api.DrishyaWeb();const plan=await d.plan();
  if(!plan.webgpu)throw Error('WebGPU nuk është i disponueshëm.');
- await d.load((l,t)=>{$('loadProgress').value=Math.min(100,l*100/(t||1));$('loadStatus').textContent='Modeli: '+mb(l)+' / '+mb(t)+'; më pas përgatitet GPU.'});
- engine=d;$('loadProgress').value=100;$('loadStatus').textContent='Modeli u ngarkua.';$('work').hidden=false;
+ const names=['Motori i tekstit','Motori i videos','Dekoduesi i kuadrove'];
+ try{await navigator.storage?.persist?.()}catch{}
+ const phase=(type,i)=>{const label=type==='tokenizer'?'Po përgatitet lexuesi i promptit…':type==='prepare'?'Po përgatitet '+names[i]+' ('+(i+1)+'/3) në memorie.':'Po kontrollohet '+names[i]+'…';$('loadStatus').textContent=label;try{localStorage.setItem('lumoraLastPhase',label)}catch{}};
+ const st=await d.load((l,t,cached,i)=>{$('loadProgress').value=Math.min(100,l*100/(t||1));$('loadStatus').textContent=(cached?'Nga memoria e telefonit: ':'Nga interneti: ')+mb(l)+' / '+mb(t)+' gjithsej · '+names[i];},phase);
+ engine=d;$('loadProgress').value=100;$('loadStatus').textContent=st.fromCache?'Modeli u ngarkua nga memoria e telefonit. Gati!':'Modeli u ngarkua. Gati!';$('work').hidden=false;try{localStorage.removeItem('lumoraLastPhase')}catch{}
  }catch(e){$('loadStatus').textContent='Nuk u ngarkua: '+(e.message||e)+'. Mund të jetë kufiri i memories. Rifresko faqen për të provuar përsëri.';$('agree').disabled=false;$('load').disabled=false;}
 };
 $('generate').onclick=async()=>{
