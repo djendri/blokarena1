@@ -1,0 +1,2 @@
+# LUMORA AI Film Lab
+Experimental local browser interface for Drishya Tiny. Original engine by Udgam Labs, unchanged, Apache 2.0; weights CC BY-NC 4.0, noncommercial only. Model and libraries downloaded from Hugging Face and jsDelivr. No server inference. iPhone 15 compatibility untested. No commercial use. Source: https://github.com/udgamlabs/drishya-tiny
