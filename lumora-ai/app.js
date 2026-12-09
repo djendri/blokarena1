@@ -13,7 +13,7 @@ $('load').onclick=async()=>{
  if(!hasGPU||!$('agree').checked)return;
  $('load').disabled=true;$('agree').disabled=true;$('loadProgress').hidden=false;
  try{
- $('loadStatus').textContent='Po ngarkohen bibliotekat…';api=await import('./drishya-web.js?v=02');
+ $('loadStatus').textContent='Po ngarkohen bibliotekat…';api=await import('./drishya-web.js?v=03');
  const d=new api.DrishyaWeb();const plan=await d.plan();
  if(!plan.webgpu)throw Error('WebGPU nuk është i disponueshëm.');
  const names=['Motori i tekstit','Motori i videos','Dekoduesi i kuadrove'];

@@ -192,7 +192,8 @@ export class DrishyaWeb {
     onPhase?.("tokenizer");
     this.tok = await AutoTokenizer.from_pretrained(TOKENIZER.repo, { revision: TOKENIZER.revision });
     const gpu = this.webgpu ? ["webgpu", "wasm"] : ["wasm"];
-    const opts = eps => ({ executionProviders: eps, graphOptimizationLevel: "all" });
+    // LUMORA 0.3: experimental low-memory session setup; disable constant folding only.
+    const opts = eps => ({ executionProviders: eps, graphOptimizationLevel: "all", extra: { optimization: { disable_specified_optimizers: "ConstantFolding" } } });
     const names = ["text", "dit", "dec"];
     try {
       for (let i = 0; i < this.files.length; i++) {
